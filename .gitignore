@@ -1,1 +1,9 @@
 .DS_Store
+.vscode/
+.idea/
+build*/
+
+# Generated workloads are large; record the seeds instead
+ob_w*.txt
+w[0-9]_*.txt
+workloads/
