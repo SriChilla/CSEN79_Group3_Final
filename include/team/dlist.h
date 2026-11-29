@@ -18,6 +18,9 @@ namespace team
             node* next;
         };
 
+        typedef node* handle;
+
+        // Starts an empty list.
         dlist()
         {
             head_ptr = NULL;
@@ -25,14 +28,17 @@ namespace team
             many_nodes = 0;
         }
 
+        // Frees every node.
         ~dlist()
         {
             clear();
         }
 
+        // Copying is not allowed (two lists would share the same nodes).
         dlist(const dlist&) = delete;
         dlist& operator=(const dlist&) = delete;
 
+        // Adds entry at the back and returns its node.
         node* push_back(const T& entry)
         {
             node* new_node = new node{entry, tail_ptr, NULL};
@@ -48,14 +54,15 @@ namespace team
             return new_node;
         }
 
+        // Returns the oldest entry. Precondition: the list isn't empty.
         T& front()
         {
             assert(!empty());
             return head_ptr->data;
         }
 
-        // Precondition: target is an actual node in the list
-        void erase(node* target)
+        // Removes target and returns a copy of its data. Precondition: target is in the list.
+        T erase(node* target)
         {
             assert(target != NULL);
             KIT_COUNT(stats_, visits);
@@ -71,29 +78,39 @@ namespace team
             else
                 target->next->prev = target->prev;
 
+            T removed = target->data;
             delete target;
             --many_nodes;
+            return removed;
         }
 
-        // Precondition: the list isn't empty
+        // Removes the oldest entry. Precondition: the list isn't empty.
         void pop_front()
         {
             assert(!empty());
             erase(head_ptr);
         }
 
+        // Returns the number of nodes.
         std::size_t size() const { return many_nodes; }
+
+        // Returns true if the list has no nodes.
         bool empty() const { return many_nodes == 0; }
 
+        // Removes every node.
         void clear()
         {
             while (!empty())
                 pop_front();
         }
 
+        // Returns the counters.
         const kit::Counters& stats() const { return stats_; }
+
+        // Sets every counter back to 0.
         void reset_stats() { stats_.reset(); }
 
+        // Checks that every link and the node count are correct.
         bool check_invariants() const
         {
             std::size_t count = 0;
