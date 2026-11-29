@@ -16,12 +16,14 @@ namespace team
     public:
         typedef std::size_t handle;
 
+        // Starts an empty queue.
         stl_queue()
         {
             head_index = 0;
             next_ticket = 0;
         }
 
+        // Adds entry at the back and returns its ticket.
         handle push_back(const T& entry)
         {
             if (items.size() == items.capacity())
@@ -34,15 +36,15 @@ namespace team
             return next_ticket - 1;
         }
 
-        // Precondition: the queue isn't empty.
+        // Returns the oldest entry. Precondition: the queue isn't empty.
         T& front()
         {
             assert(!empty());
             return items[head_index].data;
         }
 
-        // Precondition: target is the ticket of an entry still in the queue.
-        void erase(handle target)
+        // Removes the entry with this ticket and returns a copy of its data. Precondition: it is in the queue.
+        T erase(handle target)
         {
             std::size_t i = head_index;
             KIT_COUNT(stats_, visits);
@@ -53,10 +55,12 @@ namespace team
                 KIT_COUNT(stats_, visits);
             }
             KIT_COUNT_N(stats_, moves, items.size() - i - 1);
+            T removed = items[i].data;
             items.erase(items.begin() + i);
+            return removed;
         }
 
-        // Precondition: the queue isnt empty.
+        // Removes the oldest entry. Precondition: the queue isn't empty.
         void pop_front()
         {
             assert(!empty());
@@ -76,18 +80,26 @@ namespace team
             }
         }
 
+        // Returns the number of entries.
         std::size_t size() const { return items.size() - head_index; }
+
+        // Returns true if the queue has no entries.
         bool empty() const { return size() == 0; }
 
+        // Removes every entry.
         void clear()
         {
             items.clear();
             head_index = 0;
         }
 
+        // Returns the counters.
         const kit::Counters& stats() const { return stats_; }
+
+        // Sets every counter back to 0.
         void reset_stats() { stats_.reset(); }
 
+        // Checks that tickets go up from oldest to newest.
         bool check_invariants() const
         {
             if (head_index > items.size())
