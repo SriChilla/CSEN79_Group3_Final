@@ -4,9 +4,12 @@
 // nothing is printed while timing, and the time is the median of 5 runs.
 //
 //   bench app  <workload file> <workload name> main|alt [csv file]
+//   bench tree <workload file> <workload name> main|alt [csv file]
 //   bench hash <workload file> <workload name> main|alt [csv file]
 //
 // app:  replays every command on the whole order book. main|alt means the same as the app's --type.
+// tree: replays every command with the linked list at each price, and avl_tree (main) or stl_map (alt)
+//       for the price levels. main|alt means the same as the app's --tree=avl|map.
 // hash: replays only the order ID index work (insert, find, erase) on hash_table (main)
 //       or stl_hash_table (alt). The list of operations comes from one untimed run of the app.
 //
@@ -19,11 +22,13 @@
 #include <utility>
 #include <vector>
 
+#include "avl_tree.h"
 #include "kit/bench.h"
 #include "team/commands.h"
 #include "team/dlist.h"
 #include "team/hash_table.h"
 #include "team/stl_hash_table.h"
+#include "team/stl_map.h"
 #include "team/stl_queue.h"
 
 const int RUNS = 5;
@@ -76,10 +81,11 @@ void add_stats_line(const std::string& line, kit::Counters& total)
     }
 }
 
-// Times the whole order book, with Queue as the list at each price.
-template <class Queue>
+// Times the whole order book, with Queue as the list at each price and Tree for the price levels.
+// operation is the name saved in the CSV row ("replay" for app, "tree_replay" for tree).
+template <class Queue, template <class, class> class Tree>
 void bench_app(const std::vector<std::string>& lines, const std::string& workload,
-               const std::string& type, const std::string& csv_file)
+               const std::string& type, const std::string& operation, const std::string& csv_file)
 {
     std::string text;
     for (std::size_t i = 0; i < lines.size(); ++i)
@@ -87,7 +93,7 @@ void bench_app(const std::vector<std::string>& lines, const std::string& workloa
 
     std::ostringstream sink;
     std::istringstream* input = NULL;
-    team::order_book<Queue>* book = NULL;
+    team::order_book<Queue, Tree>* book = NULL;
     kit::Counters counters;
 
     double ns = kit::median_ns(RUNS,
@@ -96,7 +102,7 @@ void bench_app(const std::vector<std::string>& lines, const std::string& workloa
             delete input;
             delete book;
             input = new std::istringstream(text);
-            book = new team::order_book<Queue>(sink, true);
+            book = new team::order_book<Queue, Tree>(sink, true);
         },
         [&] {
             // Timed: replay every command. With stats_only on, nothing is printed.
@@ -117,8 +123,8 @@ void bench_app(const std::vector<std::string>& lines, const std::string& workloa
     delete book;
 
     kit::CsvWriter csv(csv_file);
-    csv.row({"group3", "orderbook", workload, type, lines.size(), "replay", RUNS, ns, counters});
-    std::cout << "app  " << workload << " " << type << " n=" << lines.size()
+    csv.row({"group3", "orderbook", workload, type, lines.size(), operation, RUNS, ns, counters});
+    std::cout << operation << " " << workload << " " << type << " n=" << lines.size()
               << " median_ns=" << ns << " ns_per_op=" << ns / lines.size() << "\n";
 }
 
@@ -258,7 +264,7 @@ int main(int argc, char* argv[])
 {
     if (argc < 5 || argc > 6)
     {
-        std::cerr << "usage: bench app|hash <workload file> <workload name> main|alt [csv file]\n";
+        std::cerr << "usage: bench app|tree|hash <workload file> <workload name> main|alt [csv file]\n";
         return 1;
     }
     std::string mode = argv[1];
@@ -267,9 +273,9 @@ int main(int argc, char* argv[])
     std::string type = argv[4];
     std::string csv_file = argc == 6 ? argv[5] : "results/results.csv";
 
-    if ((mode != "app" && mode != "hash") || (type != "main" && type != "alt"))
+    if ((mode != "app" && mode != "tree" && mode != "hash") || (type != "main" && type != "alt"))
     {
-        std::cerr << "usage: bench app|hash <workload file> <workload name> main|alt [csv file]\n";
+        std::cerr << "usage: bench app|tree|hash <workload file> <workload name> main|alt [csv file]\n";
         return 1;
     }
 
@@ -277,9 +283,13 @@ int main(int argc, char* argv[])
     std::vector<std::string> lines = kit::read_lines(file_name);
 
     if (mode == "app" && type == "main")
-        bench_app<team::dlist<team::order> >(lines, workload, type, csv_file);
+        bench_app<team::dlist<team::order>, team::avl_tree>(lines, workload, type, "replay", csv_file);
     else if (mode == "app")
-        bench_app<team::stl_queue<team::order> >(lines, workload, type, csv_file);
+        bench_app<team::stl_queue<team::order>, team::avl_tree>(lines, workload, type, "replay", csv_file);
+    else if (mode == "tree" && type == "main")
+        bench_app<team::dlist<team::order>, team::avl_tree>(lines, workload, type, "tree_replay", csv_file);
+    else if (mode == "tree")
+        bench_app<team::dlist<team::order>, team::stl_map>(lines, workload, type, "tree_replay", csv_file);
     else
     {
         std::vector<id_op> ops = find_id_ops(lines);

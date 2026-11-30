@@ -21,6 +21,7 @@ for w in W1 W2 W3; do
         build/gen_orderbook --workload $w --n $n --seed $SEED > $file
         for t in main alt; do
             build/bench app $file $w $t
+            build/bench tree $file $w $t
             build/bench hash $file $w $t
         done
     done
@@ -34,6 +35,9 @@ for s in list tree hash; do
         build/gen_worst --structure $s --n $n --seed $SEED > $file
         for t in main alt; do
             build/bench app $file M4_$s $t
+            if [ "$s" = tree ]; then
+                build/bench tree $file M4_$s $t
+            fi
             build/bench hash $file M4_$s $t
         done
     done

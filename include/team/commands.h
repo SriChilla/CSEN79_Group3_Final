@@ -48,8 +48,8 @@ namespace team
     }
 
     // Runs every command from input on the book. A bad line prints an ERROR and is skipped.
-    template <class Queue>
-    void run_commands(std::istream& input, std::ostream& out, bool stats_only, order_book<Queue>& book)
+    template <class Queue, template <class, class> class Tree>
+    void run_commands(std::istream& input, std::ostream& out, bool stats_only, order_book<Queue, Tree>& book)
     {
         std::string line;
         long long cmd = 0;

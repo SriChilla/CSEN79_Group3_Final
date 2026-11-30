@@ -7,8 +7,8 @@ Project 1. A command-line order book in C++17. It reads commands (BUY, SELL, MAR
 | Structure | Used for | File | Owner | STL version |
 |---|---|---|---|---|
 | Doubly linked list | Orders at one price, oldest first | `include/team/dlist.h` | Sri | `include/team/stl_queue.h` (std::vector) |
-| AVL tree | Price levels on each side | `include/avl_tree.h` | Yuto | in progress |
-| Hash table | Finding an order by its ID | in progress | Yash | in progress |
+| AVL tree | Price levels on each side | `include/avl_tree.h` | Yuto | `include/team/stl_map.h` (std::map) |
+| Hash table | Finding an order by its ID | `include/team/hash_table.h` | Yash | `include/team/stl_hash_table.h` (std::unordered_map) |
 
 The order book is in `include/team/orderbook.h`, and the command reader is in `include/team/commands.h`.
 
@@ -47,6 +47,8 @@ Flags:
 - `--stats`: print only the STATS lines (`--quiet` also works).
 - `--type=main`: the hand-built doubly linked list (the default).
 - `--type=alt`: the std::vector queue. Both print the same output. (`--impl=` also works.)
+- `--tree=avl`: the hand-built AVL tree for the price levels (the default).
+- `--tree=map`: the std::map version. Both print the same output.
 
 Check the sample against the expected output (no output means it matches):
 
@@ -63,6 +65,15 @@ Check the sample against the expected output (no output means it matches):
 
 It builds three ask levels, sends one large buy that sweeps all three, cancels what is left of the last order, and tries to cancel an order that was already filled.
 
+Shortcuts for the live demo (`make help` lists all of them):
+
+```sh
+make demo      # build, then run the demo
+make same      # every --type and --tree prints the same output
+make cancels   # work per CANCEL on W1: linked list vs vector (M1)
+make worst     # every order at one price: linked list vs vector, timed (M4)
+```
+
 ## Workloads and measurements
 
 Workloads are made with the kit's generator using seed 42. The files are not committed because they are large; the seed makes them again.
@@ -78,7 +89,7 @@ M1 counts for one workload and one list type:
 (cat workloads/W1.txt; echo STATS) | ./build/app --stats --type=main
 ```
 
-Timing results (M2 to M4) and the benchmark machine are added with the benchmark program.
+Benchmarks (M2 to M4) are in `results/`: `results/README.md` explains how to run them again and lists the machine.
 
 ## Memory check
 
@@ -92,5 +103,7 @@ cmake --build build-asan -j
 ## Docs
 
 - `docs/DDR_list.md`: design decision record for the order queue (Sri)
+- `docs/DDR_tree.md`: design decision record for the price level tree (Yuto)
+- `docs/DDR_hash_table.md`: design decision record for the order ID index (Yash)
 - `docs/AVL_TREE.md`: notes on the AVL tree (Yuto)
 - `docs/OUTPUT_FORMAT.md`: the required output format (from the kit)

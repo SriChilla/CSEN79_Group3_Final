@@ -6,18 +6,19 @@
 #include "doctest/doctest.h"
 #include "team/commands.h"
 #include "team/dlist.h"
+#include "team/stl_map.h"
 #include "team/stl_queue.h"
 
 typedef team::dlist<team::order> list_queue;
 typedef team::stl_queue<team::order> vector_queue;
 
-// Runs a script on a book that uses Queue and returns everything it printed.
-template <class Queue>
+// Runs a script on a book that uses Queue and Tree and returns everything it printed.
+template <class Queue, template <class, class> class Tree = team::avl_tree>
 std::string run_script(const std::string& script, bool stats_only = false)
 {
     std::istringstream input(script);
     std::ostringstream output;
-    team::order_book<Queue> book(output, stats_only);
+    team::order_book<Queue, Tree> book(output, stats_only);
     team::run_commands(input, output, stats_only, book);
     return output.str();
 }
@@ -162,4 +163,15 @@ TEST_CASE("BOOK shows the best levels first and stops at the depth") {
                "ASK 51.00 5 1\n"
                "BID 50.00 10 1\n"
                "END\n");
+}
+
+TEST_CASE("the std::map tree prints the same output as the AVL tree") {
+    std::string files[] = {"samples/p1_demo.txt", "demo/demo.txt"};
+    for (const std::string& path : files) {
+        std::string script = read_file(path);
+        REQUIRE(!script.empty());
+        std::string expected = without_stats(run_script<list_queue>(script));
+        CHECK(without_stats(run_script<list_queue, team::stl_map>(script)) == expected);
+        CHECK(without_stats(run_script<vector_queue, team::stl_map>(script)) == expected);
+    }
 }

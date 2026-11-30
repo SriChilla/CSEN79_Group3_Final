@@ -110,6 +110,10 @@ def main():
             "M3: order queue at each price, whole order book replay",
             "main: dlist (hand-built linked list)", "alt: stl_queue (std::vector)",
             "m3_queue.png")
+    plot_m3(rows, "tree_replay", "M4_tree", 100000,
+            "M3: price level tree, whole order book replay",
+            "main: avl_tree (hand-built AVL tree)", "alt: stl_map (std::map)",
+            "m3_tree.png")
     plot_m3(rows, "id_index", "M4_hash", 100000,
             "M3: order ID index, insert/find/erase only",
             "main: hash_table (hand-built)", "alt: stl_hash_table (std::unordered_map)",

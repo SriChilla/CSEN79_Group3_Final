@@ -1,7 +1,7 @@
 #pragma once
 // The order book. Queue is the list used at each price (dlist or stl_queue).
-// Each side's price levels are in an AVL tree. Bids are stored under -price,
-// so on both sides the best price is the tree's smallest key.
+// Tree holds each side's price levels (avl_tree or stl_map). Bids are stored
+// under -price, so on both sides the best price is the tree's smallest key.
 
 #include <algorithm>
 #include <cstdint>
@@ -32,7 +32,7 @@ namespace team
         return std::to_string(cents / 100) + (cents % 100 < 10 ? ".0" : ".") + std::to_string(cents % 100);
     }
 
-    template <class Queue>
+    template <class Queue, template <class, class> class Tree = avl_tree>
     class order_book
     {
     public:
@@ -166,7 +166,7 @@ namespace team
             long long total_qty = 0;
         };
 
-        typedef avl_tree<long long, level> side_tree;
+        typedef Tree<long long, level> side_tree;
         typedef typename side_tree::node level_node;
 
         struct resting_info
