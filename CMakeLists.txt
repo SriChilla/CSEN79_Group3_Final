@@ -50,7 +50,6 @@ add_executable(gen_alerts tools/gen_alerts.cpp)
 
 # Benchmark harness (Yash).
 add_executable(bench bench/bench.cpp)
-add_executable(gen_worst bench/gen_worst.cpp)
 
 enable_testing()
 add_test(NAME unit_tests COMMAND tests)
