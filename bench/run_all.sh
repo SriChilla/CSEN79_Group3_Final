@@ -11,6 +11,9 @@ SEED=42
 mkdir -p workloads results
 rm -f results/results.csv
 
+# gen_worst is not in CMakeLists.txt, so build it here.
+c++ -std=c++17 -O2 -Wall -Wextra bench/gen_worst.cpp -o build/gen_worst
+
 # M2 and M3: W1, W2 and W3 at four sizes, with both --type values.
 for w in W1 W2 W3; do
     for n in 1000 10000 100000 1000000; do
