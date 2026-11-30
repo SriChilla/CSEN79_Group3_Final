@@ -1,8 +1,10 @@
 #pragma once
+// FILE: orderbook.h
 // The order book. Queue is the list used at each price (dlist or stl_queue).
 // Bids are stored under -price so both sides keep their best price first.
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <map>
 #include <ostream>
@@ -32,11 +34,13 @@ namespace team
     class order_book
     {
     public:
-        // Starts an empty book that prints to output (nothing if quiet_mode is on).
-        order_book(std::ostream& output, bool quiet_mode) : out(output)
+        // Starts an empty book that prints to output (only STATS if stats_mode is on).
+        order_book(std::ostream& output, bool stats_mode) : out(output)
         {
-            quiet = quiet_mode;
+            stats_only = stats_mode;
             trade_count = 0;
+            work_visits = 0;
+            work_moves = 0;
         }
 
         // Places a BUY or SELL. A market order ignores price and never rests.
@@ -49,29 +53,32 @@ namespace team
                 return;
             }
             used_ids.insert(id);
+            work_visits = 0;
+            work_moves = 0;
             std::string price_text = is_market ? "MKT" : format_price(price);
             record(user, cmd, "PLACE " + std::to_string(id) + (is_buy ? " BUY " : " SELL ") +
                               std::to_string(qty) + " " + price_text);
 
             order incoming{id, user, qty};
             match(is_buy ? asks : bids, is_buy, is_market, price, incoming, cmd);
-            if (incoming.qty == 0)
-                return;
 
             std::string left = std::to_string(id) + " " + std::to_string(incoming.qty);
-            if (is_market)
+            if (incoming.qty > 0 && is_market)
             {
                 print("UNFILLED " + left);
                 record(user, cmd, "UNFILLED " + left);
             }
-            else
+            else if (incoming.qty > 0)
             {
                 long long key = is_buy ? -price : price;
                 level& lv = (is_buy ? bids : asks)[key];
+                std::uint64_t visits = lv.orders.stats().visits, moves = lv.orders.stats().moves;
                 resting[id] = resting_info{is_buy, key, lv.orders.push_back(incoming)};
+                add_work(lv.orders, visits, moves);
                 lv.total_qty += incoming.qty;
                 print("REST " + left + " " + price_text);
             }
+            record_work(is_market ? "MARKET" : (is_buy ? "BUY" : "SELL"));
         }
 
         // Cancels a resting order and prints how much of it was left.
@@ -83,9 +90,13 @@ namespace team
                 print("ERROR unknown order " + std::to_string(id));
                 return;
             }
+            work_visits = 0;
+            work_moves = 0;
             side_map& side = found->second.is_buy ? bids : asks;
             auto lv = side.find(found->second.key);
+            std::uint64_t visits = lv->second.orders.stats().visits, moves = lv->second.orders.stats().moves;
             order removed = lv->second.orders.erase(found->second.where);
+            add_work(lv->second.orders, visits, moves);
             lv->second.total_qty -= removed.qty;
             if (lv->second.orders.empty())
             {
@@ -97,12 +108,13 @@ namespace team
             std::string text = std::to_string(id) + " " + std::to_string(removed.qty);
             print("CANCELLED " + text);
             record(removed.user, cmd, "CANCEL " + text);
+            record_work("CANCEL");
         }
 
         // Prints up to depth price levels on each side, best first.
         void book(long long depth)
         {
-            if (quiet)
+            if (stats_only)
                 return;
             print_side(asks, "ASK", depth);
             print_side(bids, "BID", depth);
@@ -112,7 +124,7 @@ namespace team
         // Prints a user's events, or only the last n (n < 0 means all).
         void history(const std::string& user, long long n)
         {
-            if (quiet)
+            if (stats_only)
                 return;
             const std::vector<std::string>& events = history_log[user];
             std::size_t start = 0;
@@ -123,7 +135,7 @@ namespace team
             out << "END\n";
         }
 
-        // Prints the counters. This prints even in quiet mode.
+        // Prints the counters. This prints even when stats_only is on.
         void stats()
         {
             kit::Counters total = retired_stats;
@@ -134,6 +146,16 @@ namespace team
             out << "STATS trades " << trade_count << " resting_orders " << resting.size()
                 << " price_levels " << asks.size() + bids.size() << "\n";
             total.print(out, "STATS queue");
+
+            for (auto& entry : per_type)
+            {
+                const work_totals& t = entry.second;
+                out << "STATS " << entry.first << " count=" << t.count
+                    << " avg_visits=" << static_cast<double>(t.visits) / t.count
+                    << " max_visits=" << t.max_visits
+                    << " avg_moves=" << static_cast<double>(t.moves) / t.count
+                    << " max_moves=" << t.max_moves << "\n";
+            }
         }
 
     private:
@@ -148,6 +170,15 @@ namespace team
             bool is_buy;
             long long key;
             typename Queue::handle where;
+        };
+
+        struct work_totals
+        {
+            std::uint64_t count = 0;
+            std::uint64_t visits = 0;
+            std::uint64_t moves = 0;
+            std::uint64_t max_visits = 0;
+            std::uint64_t max_moves = 0;
         };
 
         typedef std::map<long long, level> side_map;
@@ -179,7 +210,9 @@ namespace team
                 if (oldest.qty == 0)
                 {
                     resting.erase(oldest.id);
+                    std::uint64_t visits = best->second.orders.stats().visits, moves = best->second.orders.stats().moves;
                     best->second.orders.pop_front();
+                    add_work(best->second.orders, visits, moves);
                 }
                 if (best->second.orders.empty())
                 {
@@ -197,10 +230,10 @@ namespace team
                     << lv->second.total_qty << " " << lv->second.orders.size() << "\n";
         }
 
-        // Prints one line unless quiet is on.
+        // Prints one line unless stats_only is on.
         void print(const std::string& text)
         {
-            if (!quiet)
+            if (!stats_only)
                 out << text << "\n";
         }
 
@@ -210,8 +243,26 @@ namespace team
             history_log[user].push_back("#" + std::to_string(cmd) + " " + text);
         }
 
+        // Adds the work a list counted since it had these visits and moves.
+        void add_work(const Queue& orders, std::uint64_t visits, std::uint64_t moves)
+        {
+            work_visits += orders.stats().visits - visits;
+            work_moves += orders.stats().moves - moves;
+        }
+
+        // Adds this command's list work to the totals for its command type.
+        void record_work(const std::string& type)
+        {
+            work_totals& t = per_type[type];
+            ++t.count;
+            t.visits += work_visits;
+            t.moves += work_moves;
+            t.max_visits = std::max(t.max_visits, work_visits);
+            t.max_moves = std::max(t.max_moves, work_moves);
+        }
+
         std::ostream& out;
-        bool quiet;
+        bool stats_only;
         long long trade_count;
         side_map asks;
         side_map bids;
@@ -219,5 +270,8 @@ namespace team
         std::unordered_set<long long> used_ids;
         std::unordered_map<std::string, std::vector<std::string>> history_log;
         kit::Counters retired_stats;
+        std::uint64_t work_visits;
+        std::uint64_t work_moves;
+        std::map<std::string, work_totals> per_type;
     };
 }

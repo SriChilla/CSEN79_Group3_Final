@@ -49,7 +49,7 @@ namespace team
 
     // Runs every command from input on the book. A bad line prints an ERROR and is skipped.
     template <class Queue>
-    void run_commands(std::istream& input, std::ostream& out, bool quiet, order_book<Queue>& book)
+    void run_commands(std::istream& input, std::ostream& out, bool stats_only, order_book<Queue>& book)
     {
         std::string line;
         long long cmd = 0;
@@ -110,12 +110,12 @@ namespace team
             }
             else
             {
-                if (!quiet)
+                if (!stats_only)
                     out << "ERROR unknown command\n";
                 continue;
             }
 
-            if (!ok && !quiet)
+            if (!ok && !stats_only)
                 out << "ERROR bad command\n";
         }
     }
