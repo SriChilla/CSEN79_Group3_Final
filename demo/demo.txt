@@ -1,0 +1,18 @@
+# CSEN 79 Group 3 demo: order book
+# 1. Sellers at three prices. alice and bob share 101.00 (alice is first).
+SELL alice 1 100 101.00
+SELL bob 2 50 101.00
+SELL carol 3 80 102.50
+SELL dave 4 120 104.00
+# 2. Buyers below the asks, so nothing trades yet.
+BUY erin 5 60 99.00
+BUY frank 6 40 98.50
+BOOK
+# 3. One big buy sweeps all three ask levels, best price first.
+BUY gina 7 300 104.00
+BOOK
+# 4. Cancel what is left of dave's order, then try a filled order.
+CANCEL 4
+CANCEL 1
+BOOK
+HISTORY dave
