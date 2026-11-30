@@ -33,8 +33,10 @@ g++ -std=c++17 -O2 tools/gen_orderbook.cpp -o build/gen_orderbook
 ## Run the tests
 
 ```sh
-./build/tests
+cd build && ./tests && cd ..
 ```
+
+Running them from `build/` keeps the kit test's scratch files out of the repo. `make test` does the same.
 
 ## Run the app
 
@@ -56,22 +58,48 @@ Check the sample against the expected output (no output means it matches):
 ./build/app < samples/p1_demo.txt | grep -v '^STATS' | diff - tests/scripts/p1_demo.expected.txt
 ```
 
-## Demo
+## Live demo
+
+The `Makefile` has shortcuts for the live demo. Each one builds first (with CMake, or g++ if CMake is not installed), then runs. Build once before class so nothing compiles during the demo:
 
 ```sh
-./build/app demo/demo.txt
-./build/app --type=alt demo/demo.txt
+make build
 ```
 
-It builds three ask levels, sends one large buy that sweeps all three, cancels what is left of the last order, and tries to cancel an order that was already filled.
-
-Shortcuts for the live demo (`make help` lists all of them):
+Then, in this order:
 
 ```sh
-make demo      # build, then run the demo
-make same      # every --type and --tree prints the same output
-make cancels   # work per CANCEL on W1: linked list vs vector (M1)
-make worst     # every order at one price: linked list vs vector, timed (M4)
+cat demo/demo.txt   # the input: four labeled parts
+make demo           # build a small book, sweep three ask levels with one buy, then cancel
+make same           # every --type and --tree prints exactly the same output
+make cancels        # M1: work per CANCEL on W1, linked list vs vector
+make worst          # M4: every order at one price, linked list vs vector, timed
+```
+
+`demo/demo.txt` builds three ask levels, sends one large buy that sweeps all three (best price first, then oldest first), cancels what is left of the last order, tries to cancel an order that was already filled, and prints that seller's history.
+
+All shortcuts:
+
+| Command | What it does |
+|---|---|
+| `make demo` | build, then run `demo/demo.txt` (plain `make` does the same) |
+| `make demo-alt` | the demo with the std::vector queue (`--type=alt`) |
+| `make demo-map` | the demo with the std::map tree (`--tree=map`) |
+| `make same` | check that every `--type` and `--tree` prints the same demo output |
+| `make stats` | the demo's STATS lines (counters) |
+| `make sample` | check the kit's sample against its expected output |
+| `make test` | run the unit tests |
+| `make cancels` | M1: work per CANCEL on W1 (100,000 commands), linked list vs vector |
+| `make worst` | M4: 50,000 orders at one price, then all cancelled, linked list vs vector, timed |
+| `make help` | list these shortcuts |
+| `make clean` | delete the build folder |
+
+Without `make`, the demo is `./build/app demo/demo.txt` (add `--type=alt` or `--tree=map` to swap structures).
+
+To try commands on the spot, pipe them in, or run `./build/app` alone, type commands and press Ctrl-D (the output prints after Ctrl-D):
+
+```sh
+printf 'SELL a 1 10 50.00\nBUY b 2 15 51.00\nBOOK\n' | ./build/app
 ```
 
 ## Workloads and measurements
@@ -94,11 +122,14 @@ Benchmarks (M2 to M4) are in `results/`: `results/README.md` explains how to run
 ## Memory check
 
 ```sh
+mkdir -p logs
 cmake -S . -B build-asan -DSANITIZE=ON
 cmake --build build-asan -j
-./build-asan/tests > logs/asan_tests.txt 2>&1
+cd build-asan && ./tests > ../logs/asan_tests.txt 2>&1 && cd ..
 ./build-asan/app --stats < samples/p1_demo.txt > logs/asan_app.txt 2>&1
 ```
+
+A clean log has no `AddressSanitizer` or `LeakSanitizer` lines. Run this on the ECC (Linux), since AddressSanitizer on macOS does not check for leaks.
 
 ## Docs
 
