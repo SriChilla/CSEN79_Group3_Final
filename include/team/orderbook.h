@@ -1,7 +1,7 @@
 #pragma once
-// FILE: orderbook.h
 // The order book. Queue is the list used at each price (dlist or stl_queue).
-// Bids are stored under -price so both sides keep their best price first.
+// Each side's price levels are in an AVL tree. Bids are stored under -price,
+// so on both sides the best price is the tree's smallest key.
 
 #include <algorithm>
 #include <cstdint>
@@ -13,6 +13,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "avl_tree.h"
 #include "kit/counters.h"
 
 namespace team
@@ -70,12 +71,11 @@ namespace team
             }
             else if (incoming.qty > 0)
             {
-                long long key = is_buy ? -price : price;
-                level& lv = (is_buy ? bids : asks)[key];
-                std::uint64_t visits = lv.orders.stats().visits, moves = lv.orders.stats().moves;
-                resting[id] = resting_info{is_buy, key, lv.orders.push_back(incoming)};
-                add_work(lv.orders, visits, moves);
-                lv.total_qty += incoming.qty;
+                level_node* lv = (is_buy ? bids : asks).insert(is_buy ? -price : price);
+                std::uint64_t visits = lv->data.orders.stats().visits, moves = lv->data.orders.stats().moves;
+                resting[id] = resting_info{is_buy, lv, lv->data.orders.push_back(incoming)};
+                add_work(lv->data.orders, visits, moves);
+                lv->data.total_qty += incoming.qty;
                 print("REST " + left + " " + price_text);
             }
             record_work(is_market ? "MARKET" : (is_buy ? "BUY" : "SELL"));
@@ -92,17 +92,13 @@ namespace team
             }
             work_visits = 0;
             work_moves = 0;
-            side_map& side = found->second.is_buy ? bids : asks;
-            auto lv = side.find(found->second.key);
-            std::uint64_t visits = lv->second.orders.stats().visits, moves = lv->second.orders.stats().moves;
-            order removed = lv->second.orders.erase(found->second.where);
-            add_work(lv->second.orders, visits, moves);
-            lv->second.total_qty -= removed.qty;
-            if (lv->second.orders.empty())
-            {
-                retired_stats += lv->second.orders.stats();
-                side.erase(lv);
-            }
+            level_node* lv = found->second.lv;
+            std::uint64_t visits = lv->data.orders.stats().visits, moves = lv->data.orders.stats().moves;
+            order removed = lv->data.orders.erase(found->second.where);
+            add_work(lv->data.orders, visits, moves);
+            lv->data.total_qty -= removed.qty;
+            if (lv->data.orders.empty())
+                remove_level(found->second.is_buy ? bids : asks, lv);
             resting.erase(found);
 
             std::string text = std::to_string(id) + " " + std::to_string(removed.qty);
@@ -139,13 +135,16 @@ namespace team
         void stats()
         {
             kit::Counters total = retired_stats;
-            for (auto& entry : asks)
-                total += entry.second.orders.stats();
-            for (auto& entry : bids)
-                total += entry.second.orders.stats();
+            for (level_node* lv = asks.minimum(); lv != NULL; lv = lv->next)
+                total += lv->data.orders.stats();
+            for (level_node* lv = bids.minimum(); lv != NULL; lv = lv->next)
+                total += lv->data.orders.stats();
+            kit::Counters tree_total = asks.stats();
+            tree_total += bids.stats();
             out << "STATS trades " << trade_count << " resting_orders " << resting.size()
                 << " price_levels " << asks.size() + bids.size() << "\n";
             total.print(out, "STATS queue");
+            tree_total.print(out, "STATS tree");
 
             for (auto& entry : per_type)
             {
@@ -165,10 +164,13 @@ namespace team
             long long total_qty = 0;
         };
 
+        typedef avl_tree<long long, level> side_tree;
+        typedef typename side_tree::node level_node;
+
         struct resting_info
         {
             bool is_buy;
-            long long key;
+            level_node* lv;
             typename Queue::handle where;
         };
 
@@ -181,20 +183,18 @@ namespace team
             std::uint64_t max_moves = 0;
         };
 
-        typedef std::map<long long, level> side_map;
-
         // Fills the incoming order against the other side, best price first.
-        void match(side_map& opposite, bool is_buy, bool is_market, long long limit,
+        void match(side_tree& opposite, bool is_buy, bool is_market, long long limit,
                    order& incoming, long long cmd)
         {
             while (incoming.qty > 0 && !opposite.empty())
             {
-                auto best = opposite.begin();
-                long long price = std::abs(best->first);
+                level_node* best = opposite.minimum();
+                long long price = std::abs(best->key);
                 if (!is_market && (is_buy ? price > limit : price < limit))
                     break;
 
-                order& oldest = best->second.orders.front();
+                order& oldest = best->data.orders.front();
                 long long fill = std::min(incoming.qty, oldest.qty);
                 std::string fill_text = std::to_string(fill) + " " + format_price(price);
                 long long buy_id = is_buy ? incoming.id : oldest.id;
@@ -206,28 +206,33 @@ namespace team
 
                 incoming.qty -= fill;
                 oldest.qty -= fill;
-                best->second.total_qty -= fill;
+                best->data.total_qty -= fill;
                 if (oldest.qty == 0)
                 {
                     resting.erase(oldest.id);
-                    std::uint64_t visits = best->second.orders.stats().visits, moves = best->second.orders.stats().moves;
-                    best->second.orders.pop_front();
-                    add_work(best->second.orders, visits, moves);
+                    std::uint64_t visits = best->data.orders.stats().visits, moves = best->data.orders.stats().moves;
+                    best->data.orders.pop_front();
+                    add_work(best->data.orders, visits, moves);
                 }
-                if (best->second.orders.empty())
-                {
-                    retired_stats += best->second.orders.stats();
-                    opposite.erase(best);
-                }
+                if (best->data.orders.empty())
+                    remove_level(opposite, best);
             }
         }
 
-        // Prints one side of the book, best price first.
-        void print_side(side_map& side, const std::string& label, long long depth)
+        // Saves an empty level's list counters, then removes the level from its tree.
+        void remove_level(side_tree& side, level_node* lv)
         {
-            for (auto lv = side.begin(); lv != side.end() && depth > 0; ++lv, --depth)
-                out << label << " " << format_price(std::abs(lv->first)) << " "
-                    << lv->second.total_qty << " " << lv->second.orders.size() << "\n";
+            retired_stats += lv->data.orders.stats();
+            long long key = lv->key;
+            side.erase(key);
+        }
+
+        // Prints one side of the book, best price first.
+        void print_side(side_tree& side, const std::string& label, long long depth)
+        {
+            for (level_node* lv = side.minimum(); lv != NULL && depth > 0; lv = lv->next, --depth)
+                out << label << " " << format_price(std::abs(lv->key)) << " "
+                    << lv->data.total_qty << " " << lv->data.orders.size() << "\n";
         }
 
         // Prints one line unless stats_only is on.
@@ -264,8 +269,8 @@ namespace team
         std::ostream& out;
         bool stats_only;
         long long trade_count;
-        side_map asks;
-        side_map bids;
+        side_tree asks;
+        side_tree bids;
         std::unordered_map<long long, resting_info> resting;
         std::unordered_set<long long> used_ids;
         std::unordered_map<std::string, std::vector<std::string>> history_log;
