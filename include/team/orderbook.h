@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "avl_tree.h"
+#include "hash_table.h"
 #include "kit/counters.h"
 
 namespace team
@@ -73,7 +74,7 @@ namespace team
             {
                 level_node* lv = (is_buy ? bids : asks).insert(is_buy ? -price : price);
                 std::uint64_t visits = lv->data.orders.stats().visits, moves = lv->data.orders.stats().moves;
-                resting[id] = resting_info{is_buy, lv, lv->data.orders.push_back(incoming)};
+                resting.insert(id, resting_info{is_buy, lv, lv->data.orders.push_back(incoming)});
                 add_work(lv->data.orders, visits, moves);
                 lv->data.total_qty += incoming.qty;
                 print("REST " + left + " " + price_text);
@@ -84,22 +85,22 @@ namespace team
         // Cancels a resting order and prints how much of it was left.
         void cancel(long long cmd, long long id)
         {
-            auto found = resting.find(id);
-            if (found == resting.end())
+            resting_info* found = resting.find(id);
+            if (found == NULL)
             {
                 print("ERROR unknown order " + std::to_string(id));
                 return;
             }
             work_visits = 0;
             work_moves = 0;
-            level_node* lv = found->second.lv;
+            level_node* lv = found->lv;
             std::uint64_t visits = lv->data.orders.stats().visits, moves = lv->data.orders.stats().moves;
-            order removed = lv->data.orders.erase(found->second.where);
+            order removed = lv->data.orders.erase(found->where);
             add_work(lv->data.orders, visits, moves);
             lv->data.total_qty -= removed.qty;
             if (lv->data.orders.empty())
-                remove_level(found->second.is_buy ? bids : asks, lv);
-            resting.erase(found);
+                remove_level(found->is_buy ? bids : asks, lv);
+            resting.erase(id);
 
             std::string text = std::to_string(id) + " " + std::to_string(removed.qty);
             print("CANCELLED " + text);
@@ -145,6 +146,7 @@ namespace team
                 << " price_levels " << asks.size() + bids.size() << "\n";
             total.print(out, "STATS queue");
             tree_total.print(out, "STATS tree");
+            resting.stats().print(out, "STATS index");
 
             for (auto& entry : per_type)
             {
@@ -271,7 +273,7 @@ namespace team
         long long trade_count;
         side_tree asks;
         side_tree bids;
-        std::unordered_map<long long, resting_info> resting;
+        hash_table<long long, resting_info> resting;
         std::unordered_set<long long> used_ids;
         std::unordered_map<std::string, std::vector<std::string>> history_log;
         kit::Counters retired_stats;
