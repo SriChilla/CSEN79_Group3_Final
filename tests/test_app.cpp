@@ -3,6 +3,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "doctest/doctest.h"
 #include "team/commands.h"
@@ -22,6 +23,16 @@ std::string run_script(const std::string& script, bool stats_only = false)
     team::order_book<Queue, Tree> book(output, stats_only);
     team::run_commands(input, output, stats_only, book);
     return output.str();
+}
+
+// Runs a script on the default book and returns its trade log.
+std::vector<team::trade> trades_after(const std::string& script)
+{
+    std::istringstream input(script);
+    std::ostringstream output;
+    team::order_book<list_queue> book(output, false);
+    team::run_commands(input, output, false, book);
+    return book.trades();
 }
 
 // Checks that every list and tree type prints exactly the expected output.
@@ -80,13 +91,25 @@ TEST_CASE("a partial fill trades at the resting price and leaves the rest") {
                "END\n");
 }
 
-TEST_CASE("a market order sweeps several prices and comment lines are not counted") {
-    check_all("# comment\n"
-               "SELL s 1 10 50.00\n"
-               "\n"
-               "SELL s 2 10 51.00\n"
-               "MARKET BUY b 3 15\n"
-               "HISTORY b\n",
+TEST_CASE("a market order sweeps several prices, logs each fill in order, and skips comment lines") {
+    std::string script = "# comment\n"
+                         "SELL s 1 10 50.00\n"
+                         "\n"
+                         "SELL s 2 10 51.00\n"
+                         "MARKET BUY b 3 15\n"
+                         "HISTORY b\n";
+    std::vector<team::trade> log = trades_after(script);
+    REQUIRE(log.size() == 2);
+    CHECK(log[0].cmd == 3);
+    CHECK(log[0].buy_id == 3);
+    CHECK(log[0].sell_id == 1);
+    CHECK(log[0].qty == 10);
+    CHECK(log[0].price == 5000);
+    CHECK(log[1].sell_id == 2);
+    CHECK(log[1].qty == 5);
+    CHECK(log[1].price == 5100);
+
+    check_all(script,
                "REST 1 10 50.00\n"
                "REST 2 10 51.00\n"
                "TRADE 3 1 10 50.00\n"

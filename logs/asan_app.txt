@@ -1,0 +1,8 @@
+STATS trades 6 resting_orders 0 price_levels 0
+STATS queue: comparisons=0 visits=7 allocations=7 moves=14
+STATS tree: comparisons=22 visits=15 allocations=5 moves=2 rotations=1
+STATS index: comparisons=8 visits=8 allocations=8 moves=14
+STATS BUY count=4 avg_visits=0.5 max_visits=2 avg_moves=1.5 max_moves=3
+STATS CANCEL count=1 avg_visits=1 max_visits=1 avg_moves=1 max_moves=1
+STATS MARKET count=2 avg_visits=2 max_visits=3 avg_moves=2 max_moves=3
+STATS SELL count=3 avg_visits=0 max_visits=0 avg_moves=1 max_moves=1

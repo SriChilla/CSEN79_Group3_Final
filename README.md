@@ -38,12 +38,22 @@ cd build && ./tests && cd ..
 
 Running them from `build/` keeps the kit test's scratch files out of the repo. `make test` does the same.
 
+There are 112 test cases:
+- `test_dlist.cpp` (17): the hand-built linked list
+- `test_stl_queue.cpp` (21): the std::vector queue, plus shared and random tests that run on both queues
+- `test_app.cpp` (38): whole scripts on every `--type` and `--tree` combination, bad input, parsing and long random scripts
+- `test_avl_tree.cpp` (6) and `test_stl_map.cpp` (9): the AVL tree and its std::map version
+- `test_hash_table.cpp` (17): both hash tables
+- `test_kit.cpp` (4): the starter kit
+
 ## Run the app
 
 ```sh
 ./build/app samples/p1_demo.txt
 ./build/app < samples/p1_demo.txt
 ```
+
+Every fill prints a TRADE line and is also saved in the book's trade log, in the order it happened (`order_book::trades()`).
 
 Flags:
 - `--stats`: print only the STATS lines (`--quiet` also works).

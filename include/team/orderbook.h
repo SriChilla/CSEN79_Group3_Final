@@ -2,6 +2,7 @@
 // The order book. Queue is the list used at each price (dlist or stl_queue).
 // Tree holds each side's price levels (avl_tree or stl_map). Bids are stored
 // under -price, so on both sides the best price is the tree's smallest key.
+// Every fill is saved in the trade log in the order it happened.
 
 #include <algorithm>
 #include <cstdint>
@@ -26,6 +27,16 @@ namespace team
         long long qty;
     };
 
+    // One fill. price is in whole cents and cmd is the command that made it.
+    struct trade
+    {
+        long long cmd;
+        long long buy_id;
+        long long sell_id;
+        long long qty;
+        long long price;
+    };
+
     // Turns whole cents into text, for example 5030 becomes "50.30".
     inline std::string format_price(long long cents)
     {
@@ -40,7 +51,6 @@ namespace team
         order_book(std::ostream& output, bool stats_mode) : out(output)
         {
             stats_only = stats_mode;
-            trade_count = 0;
             work_visits = 0;
             work_moves = 0;
         }
@@ -142,7 +152,7 @@ namespace team
                 total += lv->data.orders.stats();
             kit::Counters tree_total = asks.stats();
             tree_total += bids.stats();
-            out << "STATS trades " << trade_count << " resting_orders " << resting.size()
+            out << "STATS trades " << trade_log.size() << " resting_orders " << resting.size()
                 << " price_levels " << asks.size() + bids.size() << "\n";
             total.print(out, "STATS queue");
             tree_total.print(out, "STATS tree");
@@ -157,6 +167,12 @@ namespace team
                     << " avg_moves=" << static_cast<double>(t.moves) / t.count
                     << " max_moves=" << t.max_moves << "\n";
             }
+        }
+
+        // Returns the trade log: every fill so far, oldest first.
+        const std::vector<trade>& trades() const
+        {
+            return trade_log;
         }
 
     private:
@@ -204,7 +220,7 @@ namespace team
                 print("TRADE " + std::to_string(buy_id) + " " + std::to_string(sell_id) + " " + fill_text);
                 record(incoming.user, cmd, "FILL " + std::to_string(incoming.id) + " " + fill_text);
                 record(oldest.user, cmd, "FILL " + std::to_string(oldest.id) + " " + fill_text);
-                ++trade_count;
+                trade_log.push_back(trade{cmd, buy_id, sell_id, fill, price});
 
                 incoming.qty -= fill;
                 oldest.qty -= fill;
@@ -270,7 +286,7 @@ namespace team
 
         std::ostream& out;
         bool stats_only;
-        long long trade_count;
+        std::vector<trade> trade_log;
         side_tree asks;
         side_tree bids;
         hash_table<long long, resting_info> resting;
